@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Standalone Countdown Widget</title>
+    <style>
+        :root {
+            --tw-bg: #111111;
+            --tw-text: #FFFFFF;
+            --tw-secondary: #BDBDBD;
+            --tw-accent: #4CC9F0;
+            --tw-radius: 12px;
+            --tw-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            --tw-size: 16px;
+            --tw-padding: 24px;
+        }
+
+        html, body {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            display: flex; justify-content: center; align-items: center;
+            background-color: transparent; overflow: hidden;
+        }
+
+        .tw-widget {
+            background-color: var(--tw-bg);
+            color: var(--tw-text);
+            font-family: var(--tw-font);
+            border-radius: var(--tw-radius);
+            padding: var(--tw-padding);
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            width: max-content;
+            min-width: 200px;
+            user-select: none;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            line-height: 1.2;
+            transition: all 0.2s ease;
+        }
+
+        .tw-session .tw-label {
+            font-size: calc(var(--tw-size) * 1.1);
+            font-weight: 500;
+            color: var(--tw-text);
+            margin-bottom: 12px;
+        }
+
+        .tw-session .tw-status {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .tw-session .tw-countdown {
+            font-size: calc(var(--tw-size) * 1.8);
+            font-weight: 600;
+            color: var(--tw-secondary);
+            font-variant-numeric: tabular-nums;
+            transition: color 0.3s ease;
+        }
+
+        .tw-session .tw-status-text {
+            font-size: calc(var(--tw-size) * 0.85);
+            color: var(--tw-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            font-weight: 600;
+        }
+
+        .tw-session.is-active .tw-countdown { color: var(--tw-accent); }
+        .tw-session.is-active .tw-status-text { color: var(--tw-accent); }
+
+        .tw-session.tw-compact {
+            min-width: auto;
+            padding: calc(var(--tw-padding) * 0.7) calc(var(--tw-padding) * 1);
+        }
+
+        .tw-session.tw-compact .tw-label {
+            font-size: calc(var(--tw-size) * 0.9);
+            color: var(--tw-secondary);
+            margin-bottom: 6px;
+        }
+
+        .tw-session.tw-compact .tw-countdown {
+            font-size: calc(var(--tw-size) * 1.4);
+            color: var(--tw-text);
+        }
+
+        .tw-session.tw-compact.is-active .tw-countdown { color: var(--tw-accent); }
+    </style>
+</head>
+<body>
+    <div id="widget-container"></div>
+
+    <script>
+        (function() {
+            const PRESETS = {
+                asia: { label: "Asia Session", startHour: 0, startMin: 0, endHour: 8, endMin: 0, targetTz: "Asia/Tokyo" },
+                london: { label: "London Session", startHour: 7, startMin: 0, endHour: 15, endMin: 0, targetTz: "Europe/London" },
+                newyork: { label: "New York Session", startHour: 13, startMin: 0, endHour: 21, endMin: 0, targetTz: "America/New_York" },
+                sydney: { label: "Sydney Session", startHour: 22, startMin: 0, endHour: 6, endMin: 0, targetTz: "Australia/Sydney" }
+            };
+
+            function parseParams() {
+                const params = new URLSearchParams(window.location.search);
+                const config = {};
+                if (params.has('preset')) config.preset = params.get('preset');
+                if (params.has('label')) config.label = params.get('label');
+                if (params.has('start')) config.sessionStart = params.get('start');
+                if (params.has('end')) config.sessionEnd = params.get('end');
+                if (params.has('tz')) config.timezone = params.get('tz');
+                
+                if (params.has('bg')) config.backgroundColor = '#' + params.get('bg').replace('#', '');
+                if (params.has('text')) config.textColor = '#' + params.get('text').replace('#', '');
+                if (params.has('sec')) config.secondaryTextColor = '#' + params.get('sec').replace('#', '');
+                if (params.has('acc')) config.accentColor = '#' + params.get('acc').replace('#', '');
+                
+                if (params.has('compact')) config.compact = params.get('compact') === 'true';
+                if (params.has('size')) config.fontSize = parseInt(params.get('size'), 10);
+                
+                return config;
+            }
+
+            const config = parseParams();
+            if (config.backgroundColor) document.body.style.backgroundColor = config.backgroundColor;
+
+            let timerId = null;
+            function startTimer(updateFn) {
+                if (!timerId) {
+                    timerId = setInterval(() => { updateFn(new Date()); }, 1000);
+                }
+            }
+
+            function applyStyles(container, config) {
+                if (config.backgroundColor) container.style.setProperty('--tw-bg', config.backgroundColor);
+                if (config.textColor) container.style.setProperty('--tw-text', config.textColor);
+                if (config.secondaryTextColor) container.style.setProperty('--tw-secondary', config.secondaryTextColor);
+                if (config.accentColor) container.style.setProperty('--tw-accent', config.accentColor);
+                if (config.fontSize !== undefined) container.style.setProperty('--tw-size', typeof config.fontSize === 'number' ? `${config.fontSize}px` : config.fontSize);
+            }
+
+            function formatDuration(ms, compact) {
+                const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+                const hours = Math.floor(totalSeconds / 3600);
+                const minutes = Math.floor((totalSeconds % 3600) / 60);
+                const seconds = totalSeconds % 60;
+                if (compact) return `${hours}h ${minutes}m`;
+                return `${hours}h ${minutes}m ${seconds}s`;
+            }
+
+            function getSessionStatus(nowDate, startH, startM, endH, endM, targetTz, customOffsetHours) {
+                const createUtcDate = (baseDate, daysOffset, h, m) => {
+                    const d = new Date(baseDate.getTime());
+                    d.setUTCDate(d.getUTCDate() + daysOffset);
+                    d.setUTCHours(h, m, 0, 0);
+                    return d.getTime();
+                };
+
+                const now = nowDate.getTime();
+                const intervals = [];
+
+                // Generate intervals spanning back 2 days and forward 5 days 
+                // to confidently skip over any weekend period
+                for (let offset = -2; offset <= 5; offset++) {
+                    let start = createUtcDate(nowDate, offset, startH, startM);
+                    let end = createUtcDate(nowDate, offset, endH, endM);
+                    
+                    if (end <= start) end += 24 * 60 * 60 * 1000; 
+
+                    let isWeekend = false;
+                    if (targetTz && targetTz.includes('/')) {
+                        const dayStr = new Intl.DateTimeFormat('en-US', { timeZone: targetTz, weekday: 'short' }).format(new Date(start));
+                        if (dayStr === 'Sat' || dayStr === 'Sun') isWeekend = true;
+                    } else {
+                        const offsetH = customOffsetHours || 0;
+                        const localStart = new Date(start + offsetH * 3600000);
+                        const day = localStart.getUTCDay();
+                        if (day === 0 || day === 6) isWeekend = true;
+                    }
+
+                    if (!isWeekend) intervals.push({start, end});
+                }
+
+                for (let interval of intervals) {
+                    if (now >= interval.start && now < interval.end) {
+                        return { isActive: true, timeRemaining: interval.end - now };
+                    }
+                }
+
+                for (let interval of intervals) {
+                    if (now < interval.start) {
+                        return { isActive: false, timeRemaining: interval.start - now };
+                    }
+                }
+
+                return { isActive: false, timeRemaining: 0 };
+            }
+
+            function createCountdown(container, config) {
+                container.classList.add('tw-widget', 'tw-session');
+                applyStyles(container, config);
+
+                let sessionConfig = { ...config };
+                if (config.preset && PRESETS[config.preset.toLowerCase()]) {
+                    sessionConfig = { ...PRESETS[config.preset.toLowerCase()], ...config };
+                }
+
+                let startH = sessionConfig.startHour || 0;
+                let startM = sessionConfig.startMin || 0;
+                let endH = sessionConfig.endHour || 0;
+                let endM = sessionConfig.endMin || 0;
+                let targetTz = sessionConfig.targetTz;
+                let customOffsetHours = 0;
+
+                if (sessionConfig.sessionStart) {
+                    const [h, m] = sessionConfig.sessionStart.split(':').map(Number);
+                    startH = h; startM = m || 0;
+                }
+                if (sessionConfig.sessionEnd) {
+                    const [h, m] = sessionConfig.sessionEnd.split(':').map(Number);
+                    endH = h; endM = m || 0;
+                }
+                
+                if (sessionConfig.timezone && typeof sessionConfig.timezone === 'string') {
+                    if (sessionConfig.timezone.includes('/')) {
+                        targetTz = sessionConfig.timezone;
+                    } else {
+                        const match = sessionConfig.timezone.match(/UTC([+-]\d+(?:\.\d+)?)/i);
+                        if (match) {
+                            customOffsetHours = parseFloat(match[1]);
+                            const startTotalMins = startH * 60 + startM - customOffsetHours * 60;
+                            const endTotalMins = endH * 60 + endM - customOffsetHours * 60;
+                            const normalizeTime = (totalM) => {
+                                const normalized = ((totalM % 1440) + 1440) % 1440;
+                                return [Math.floor(normalized / 60), Math.floor(normalized % 60)];
+                            };
+                            [startH, startM] = normalizeTime(startTotalMins);
+                            [endH, endM] = normalizeTime(endTotalMins);
+                        }
+                    }
+                }
+
+                const isCompact = sessionConfig.compact === true;
+                if (isCompact) container.classList.add('tw-compact');
+
+                const labelEl = document.createElement('div');
+                labelEl.className = 'tw-label';
+                labelEl.textContent = sessionConfig.label || "Trading Session";
+                
+                const statusContainer = document.createElement('div');
+                statusContainer.className = 'tw-status';
+                
+                const countdownEl = document.createElement('span');
+                countdownEl.className = 'tw-countdown';
+                
+                let statusTextEl = null;
+                if (!isCompact) {
+                    statusTextEl = document.createElement('span');
+                    statusTextEl.className = 'tw-status-text';
+                }
+
+                statusContainer.appendChild(countdownEl);
+                if (statusTextEl) statusContainer.appendChild(statusTextEl);
+                
+                container.appendChild(labelEl);
+                container.appendChild(statusContainer);
+
+                let lastVal = '';
+                let lastStatus = null;
+
+                const update = (now) => {
+                    const status = getSessionStatus(now, startH, startM, endH, endM, targetTz, customOffsetHours);
+                    const timeStr = formatDuration(status.timeRemaining, isCompact);
+                    
+                    if (timeStr !== lastVal) {
+                        countdownEl.textContent = timeStr;
+                        lastVal = timeStr;
+                    }
+
+                    if (status.isActive !== lastStatus) {
+                        if (status.isActive) {
+                            container.classList.add('is-active');
+                            if (statusTextEl) statusTextEl.textContent = 'to go';
+                        } else {
+                            container.classList.remove('is-active');
+                            if (statusTextEl) statusTextEl.textContent = 'to start';
+                        }
+                        lastStatus = status.isActive;
+                    }
+                };
+
+                update(new Date());
+                startTimer(update);
+            }
+
+            createCountdown(document.getElementById('widget-container'), config);
+        })();
+    </script>
+</body>
+</html>

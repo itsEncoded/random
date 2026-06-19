@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Standalone Clock Widget</title>
+    <style>
+        :root {
+            --tw-bg: #111111;
+            --tw-text: #FFFFFF;
+            --tw-secondary: #BDBDBD;
+            --tw-accent: #4CC9F0;
+            --tw-radius: 12px;
+            --tw-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            --tw-size: 16px;
+            --tw-padding: 24px;
+        }
+
+        html, body {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            display: flex; justify-content: center; align-items: center;
+            background-color: transparent; overflow: hidden;
+        }
+
+        .tw-widget {
+            background-color: var(--tw-bg);
+            color: var(--tw-text);
+            font-family: var(--tw-font);
+            border-radius: var(--tw-radius);
+            padding: var(--tw-padding);
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            width: max-content;
+            min-width: 200px;
+            user-select: none;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            line-height: 1.2;
+            transition: all 0.2s ease;
+        }
+
+        .tw-clock .tw-time {
+            font-size: calc(var(--tw-size) * 2.5);
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            margin-bottom: 8px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .tw-clock .tw-date {
+            font-size: calc(var(--tw-size) * 0.9);
+            color: var(--tw-accent);
+            font-weight: 500;
+            margin-bottom: 6px;
+        }
+
+        .tw-clock .tw-label {
+            font-size: calc(var(--tw-size) * 0.95);
+            color: var(--tw-secondary);
+            font-weight: 400;
+        }
+
+        /* Weekend Indicator Styling */
+        .tw-clock.is-weekend .tw-time {
+            color: var(--tw-secondary);
+            opacity: 0.8;
+        }
+        
+        .tw-clock.is-weekend .tw-date {
+            color: #ef476f; /* Red-ish indicator for closed */
+        }
+    </style>
+</head>
+<body>
+    <div id="widget-container"></div>
+
+    <script>
+        (function() {
+            // Configuration parser
+            function parseParams() {
+                const params = new URLSearchParams(window.location.search);
+                const config = {};
+                
+                if (params.has('label')) config.label = params.get('label');
+                if (params.has('tz')) config.timezone = params.get('tz');
+                
+                if (params.has('bg')) config.backgroundColor = '#' + params.get('bg').replace('#', '');
+                if (params.has('text')) config.textColor = '#' + params.get('text').replace('#', '');
+                if (params.has('sec')) config.secondaryTextColor = '#' + params.get('sec').replace('#', '');
+                if (params.has('acc')) config.accentColor = '#' + params.get('acc').replace('#', '');
+                
+                if (params.has('24h')) config.use24Hour = params.get('24h') === 'true';
+                if (params.has('seconds')) config.showSeconds = params.get('seconds') !== 'false';
+                if (params.has('size')) config.fontSize = parseInt(params.get('size'), 10);
+                
+                return config;
+            }
+
+            const config = parseParams();
+            if (config.backgroundColor) document.body.style.backgroundColor = config.backgroundColor;
+
+            // Timer Loop
+            let timerId = null;
+            function startTimer(updateFn) {
+                if (!timerId) {
+                    timerId = setInterval(() => {
+                        updateFn(new Date());
+                    }, 1000);
+                }
+            }
+
+            // Apply Styles
+            function applyStyles(container, config) {
+                if (config.backgroundColor) container.style.setProperty('--tw-bg', config.backgroundColor);
+                if (config.textColor) container.style.setProperty('--tw-text', config.textColor);
+                if (config.secondaryTextColor) container.style.setProperty('--tw-secondary', config.secondaryTextColor);
+                if (config.accentColor) container.style.setProperty('--tw-accent', config.accentColor);
+                if (config.fontSize !== undefined) container.style.setProperty('--tw-size', typeof config.fontSize === 'number' ? `${config.fontSize}px` : config.fontSize);
+            }
+
+            // Create Clock
+            function createClock(container, config) {
+                container.classList.add('tw-widget', 'tw-clock');
+                applyStyles(container, config);
+
+                const timeZone = config.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+                const use24Hour = config.use24Hour === true;
+                const showSeconds = config.showSeconds !== false;
+                
+                const timeFormatter = new Intl.DateTimeFormat('en-US', {
+                    timeZone, hour: 'numeric', minute: '2-digit', second: showSeconds ? '2-digit' : undefined, hour12: !use24Hour
+                });
+                
+                const dateFormatter = new Intl.DateTimeFormat('en-US', {
+                    timeZone, weekday: 'short', month: 'short', day: 'numeric', timeZoneName: 'short'
+                });
+
+                // Weekend Checker
+                const weekdayFormatter = new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short' });
+
+                const timeEl = document.createElement('div');
+                timeEl.className = 'tw-time';
+                
+                const dateEl = document.createElement('div');
+                dateEl.className = 'tw-date';
+                
+                container.appendChild(timeEl);
+                container.appendChild(dateEl);
+
+                if (config.label) {
+                    const labelEl = document.createElement('div');
+                    labelEl.className = 'tw-label';
+                    labelEl.textContent = config.label;
+                    container.appendChild(labelEl);
+                }
+
+                let lastTimeStr = '';
+                let lastDateStr = '';
+                let lastWeekendStatus = null;
+
+                const update = (now) => {
+                    const timeStr = timeFormatter.format(now);
+                    if (timeStr !== lastTimeStr) {
+                        timeEl.textContent = timeStr;
+                        lastTimeStr = timeStr;
+                    }
+
+                    const dayStr = weekdayFormatter.format(now);
+                    const isWeekend = dayStr === 'Sat' || dayStr === 'Sun';
+
+                    if (isWeekend !== lastWeekendStatus) {
+                        if (isWeekend) container.classList.add('is-weekend');
+                        else container.classList.remove('is-weekend');
+                        lastWeekendStatus = isWeekend;
+                    }
+
+                    if (isWeekend) {
+                        const dateStr = `Weekend • Market Closed`;
+                        if (dateStr !== lastDateStr) {
+                            dateEl.textContent = dateStr;
+                            lastDateStr = dateStr;
+                        }
+                    } else {
+                        const parts = dateFormatter.formatToParts(now);
+                        let weekday = '', month = '', day = '', tz = '';
+                        parts.forEach(p => {
+                            if (p.type === 'weekday') weekday = p.value;
+                            if (p.type === 'month') month = p.value;
+                            if (p.type === 'day') day = p.value;
+                            if (p.type === 'timeZoneName') tz = p.value;
+                        });
+                        
+                        const dateStr = `${weekday} ${month} ${day} • ${tz}`;
+                        if (dateStr !== lastDateStr) {
+                            dateEl.textContent = dateStr;
+                            lastDateStr = dateStr;
+                        }
+                    }
+                };
+
+                update(new Date());
+                startTimer(update);
+            }
+
+            createClock(document.getElementById('widget-container'), config);
+        })();
+    </script>
+</body>
+</html>
